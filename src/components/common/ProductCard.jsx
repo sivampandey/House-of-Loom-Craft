@@ -135,6 +135,27 @@ export default function ProductCard({
               <span className="text-[#544131]/60">{product.origin}</span>
             )}
           </div>
+
+          {/* Color Palette */}
+          {product.color && product.color.trim() && (
+            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              <span className="text-[10px] uppercase tracking-wider text-[#8F6E50] font-sans font-bold mr-0.5">
+                Color:
+              </span>
+              {product.color
+                .split(',')
+                .map((c) => c.trim())
+                .filter(Boolean)
+                .map((c, idx) => (
+                  <span
+                    key={idx}
+                    className="inline-block px-2 py-0.5 rounded-full bg-[#FAF7F0] border border-[#DACDB3] text-[10px] font-medium text-[#362B21]"
+                  >
+                    {c}
+                  </span>
+                ))}
+            </div>
+          )}
         </div>
       </div>
 
