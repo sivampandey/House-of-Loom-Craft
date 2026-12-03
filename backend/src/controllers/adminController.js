@@ -8,6 +8,74 @@ import { processOrderRefund } from '../services/refundService.js';
 import { uploadBufferToCloudinary, isCloudinaryConfigured, deleteFromCloudinary } from '../config/cloudinary.js';
 import { cleanupProductAssets } from '../services/imageCleanupService.js';
 
+const sanitizeColorVariants = (rawList) => {
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    return { error: 'At least one color variant is required when color variants are enabled.' };
+  }
+
+  const sanitized = [];
+  const seenNames = new Set();
+  let defaultCount = 0;
+
+  for (let i = 0; i < rawList.length; i++) {
+    const c = rawList[i] || {};
+    const name = typeof c.name === 'string' ? c.name.trim() : '';
+    if (!name) {
+      return { error: 'Every color variant must have a non-empty color name.' };
+    }
+
+    const normName = name.toLowerCase();
+    if (seenNames.has(normName)) {
+      return { error: `Duplicate color "${name}" detected. Each color option must be unique.` };
+    }
+    seenNames.add(normName);
+
+    const swatch = typeof c.swatch === 'string' ? c.swatch.trim() : '';
+    const sku = typeof c.sku === 'string' ? c.sku.trim() : '';
+
+    let price = null;
+    if (c.price !== undefined && c.price !== null && c.price !== '') {
+      price = Number(c.price);
+      if (!Number.isFinite(price) || price < 0) {
+        return { error: `Invalid price for color "${name}". Price must be a finite non-negative number.` };
+      }
+    }
+
+    let stock = null;
+    if (c.stock !== undefined && c.stock !== null && c.stock !== '') {
+      stock = Number(c.stock);
+      if (!Number.isFinite(stock) || stock < 0) {
+        return { error: `Invalid stock for color "${name}". Stock must be a non-negative number.` };
+      }
+    }
+
+    const images = Array.isArray(c.images)
+      ? [...new Set(c.images.map((img) => (typeof img === 'string' ? img.trim() : '')).filter(Boolean))]
+      : [];
+
+    const isDefault = Boolean(c.isDefault);
+    if (isDefault) defaultCount++;
+
+    sanitized.push({
+      id: c.id && String(c.id).trim() ? String(c.id).trim() : `clr_${Date.now()}_${i}_${Math.floor(Math.random() * 1000)}`,
+      name,
+      swatch,
+      images,
+      sku,
+      price,
+      stock,
+      active: c.active !== false,
+      isDefault
+    });
+  }
+
+  if (defaultCount > 1) {
+    return { error: 'At most one default color variant can be selected.' };
+  }
+
+  return { colorVariants: sanitized };
+};
+
 // ==================== DASHBOARD OVERVIEW ====================
 export const getDashboardStats = async (req, res, next) => {
   try {
@@ -141,7 +209,8 @@ export const getAllProductsAdmin = async (req, res, next) => {
         { slug: { $regex: q, $options: 'i' } },
         { category: { $regex: q, $options: 'i' } },
         { material: { $regex: q, $options: 'i' } },
-        { color: { $regex: q, $options: 'i' } }
+        { color: { $regex: q, $options: 'i' } },
+        { 'colorVariants.name': { $regex: q, $options: 'i' } }
       ];
     }
 
@@ -312,6 +381,19 @@ export const createProductAdmin = async (req, res, next) => {
 
     if (typeof data.color === 'string') {
       data.color = data.color.trim();
+    }
+
+    if (data.hasColorVariants) {
+      const { error: colorErr, colorVariants } = sanitizeColorVariants(data.colorVariants);
+      if (colorErr) {
+        return res.status(400).json({ success: false, message: colorErr });
+      }
+      data.colorVariants = colorVariants;
+      if (!data.color) {
+        data.color = colorVariants.filter((c) => c.active !== false).map((c) => c.name).join(', ');
+      }
+    } else if (data.hasColorVariants === false) {
+      data.colorVariants = [];
     }
 
     if (!data.name || data.price === undefined || data.price === null || !data.category) {
@@ -524,6 +606,25 @@ export const updateProductAdmin = async (req, res, next) => {
       data.color = data.color.trim();
     }
 
+    if (data.hasColorVariants !== undefined) {
+      if (data.hasColorVariants) {
+        const { error: colorErr, colorVariants } = sanitizeColorVariants(data.colorVariants);
+        if (colorErr) {
+          return res.status(400).json({ success: false, message: colorErr });
+        }
+        data.colorVariants = colorVariants;
+        product.hasColorVariants = true;
+        product.colorVariants = colorVariants;
+        if (!data.color && !product.color) {
+          data.color = colorVariants.filter((c) => c.active !== false).map((c) => c.name).join(', ');
+        }
+      } else {
+        data.colorVariants = [];
+        product.hasColorVariants = false;
+        product.colorVariants = [];
+      }
+    }
+
     Object.assign(product, data);
     await product.save();
 
@@ -601,6 +702,22 @@ export const duplicateProductAdmin = async (req, res, next) => {
         }))
       : [];
 
+    const duplicatedColorVariants = Array.isArray(source.colorVariants) && source.colorVariants.length > 0
+      ? source.colorVariants.map((c, idx) => ({
+          id: `clr_${Date.now()}_${idx}_${Math.floor(Math.random() * 10000)}`,
+          name: c.name,
+          swatch: c.swatch || '',
+          images: Array.isArray(c.images) ? [...c.images] : [],
+          sku: typeof c.sku === 'string' && c.sku.trim()
+            ? `${c.sku.trim()}-COPY-${uniqueSuffix.toUpperCase()}`
+            : '',
+          price: c.price ?? null,
+          stock: c.stock ?? null,
+          active: c.active !== false,
+          isDefault: Boolean(c.isDefault)
+        }))
+      : [];
+
     const duplicatedImageAssets = Array.isArray(source.imageAssets)
       ? source.imageAssets.map((asset) => ({
           url: asset.url,
@@ -625,6 +742,8 @@ export const duplicateProductAdmin = async (req, res, next) => {
       collection: source.collection || source.category.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
       collectionName: source.collectionName || '',
       color: typeof source.color === 'string' ? source.color.trim() : '',
+      hasColorVariants: Boolean(source.hasColorVariants && duplicatedColorVariants.length > 0),
+      colorVariants: duplicatedColorVariants,
       material: source.material || '',
       dimensions: source.dimensions || '',
       knotDensity: source.knotDensity || '',

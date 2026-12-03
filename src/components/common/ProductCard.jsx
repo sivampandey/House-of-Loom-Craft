@@ -136,8 +136,32 @@ export default function ProductCard({
             )}
           </div>
 
-          {/* Color Palette */}
-          {product.color && product.color.trim() && (
+          {/* Color Palette / Color Variants */}
+          {product.hasColorVariants && Array.isArray(product.colorVariants) && product.colorVariants.filter(c => c.active !== false).length > 0 ? (
+            (() => {
+              const activeColors = product.colorVariants.filter(c => c.active !== false);
+              return (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <div className="flex items-center -space-x-1">
+                    {activeColors.slice(0, 5).map((clr) => (
+                      <span
+                        key={clr.id}
+                        title={clr.name}
+                        aria-label={clr.name}
+                        className="w-4 h-4 rounded-full border border-[#FAF7F0] ring-1 ring-[#DACDB3] shadow-xs inline-block"
+                        style={{ backgroundColor: clr.swatch || '#8F6E50' }}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[10px] font-sans font-medium text-[#4E3C2B]">
+                    {activeColors.length === 1
+                      ? activeColors[0].name
+                      : `Available in ${activeColors.length} colors`}
+                  </span>
+                </div>
+              );
+            })()
+          ) : product.color && product.color.trim() && (
             <div className="flex flex-wrap items-center gap-1 pt-0.5">
               <span className="text-[10px] uppercase tracking-wider text-[#8F6E50] font-sans font-bold mr-0.5">
                 Color:

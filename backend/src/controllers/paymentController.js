@@ -5,6 +5,7 @@ import { Order } from '../models/Order.js';
 import { Cart } from '../models/Cart.js';
 import { Offer } from '../models/Offer.js';
 import { decrementStockSafely, generateUniqueOrderNumber, restoreOrderStockSafely } from './orderController.js';
+import { resolveColorVariant } from './cartController.js';
 import { getExchangeRate, convertFromINR, SUPPORTED_CURRENCY_CODES } from '../services/currencyService.js';
 import { processOrderRefund } from '../services/refundService.js';
 
@@ -94,6 +95,22 @@ export const createRazorpayOrder = async (req, res, next) => {
         sizeLabel = matchedVariant.size;
         if (typeof matchedVariant.stock === 'number') {
           availableStock = matchedVariant.stock;
+        }
+      }
+
+      const colorRes = resolveColorVariant(product, item.colorVariantId, item.color);
+      if (product.hasColorVariants && product.colorVariants?.length > 0) {
+        if (!colorRes.matchedColor || colorRes.matchedColor.active === false) {
+          return res.status(400).json({
+            success: false,
+            message: `Selected color option for "${product.name}" is unavailable or inactive.`
+          });
+        }
+        if (!matchedVariant && typeof colorRes.matchedColor.price === 'number') {
+          authoritativePrice = colorRes.matchedColor.price;
+        }
+        if (typeof colorRes.matchedColor.stock === 'number') {
+          availableStock = Math.min(availableStock, colorRes.matchedColor.stock);
         }
       }
 
@@ -334,6 +351,22 @@ export const verifyPaymentAndCreateOrder = async (req, res, next) => {
         }
       }
 
+      const colorRes = resolveColorVariant(product, item.colorVariantId, item.color);
+      if (product.hasColorVariants && product.colorVariants?.length > 0) {
+        if (!colorRes.matchedColor || colorRes.matchedColor.active === false) {
+          return res.status(400).json({
+            success: false,
+            message: `Selected color option for "${product.name}" is unavailable or inactive.`
+          });
+        }
+        if (!matchedVariant && typeof colorRes.matchedColor.price === 'number') {
+          authoritativePrice = colorRes.matchedColor.price;
+        }
+        if (typeof colorRes.matchedColor.stock === 'number') {
+          availableStock = Math.min(availableStock, colorRes.matchedColor.stock);
+        }
+      }
+
       if (availableStock < reqQty) {
         return res.status(400).json({
           success: false,
@@ -354,12 +387,13 @@ export const verifyPaymentAndCreateOrder = async (req, res, next) => {
       const itemDispatchTime = matchedVariant?.dispatchTime || product.dispatchTime || product.leadTime || '';
       const itemLeadTime = matchedVariant?.leadTime || product.leadTime || '';
       const itemWeaveTime = matchedVariant?.weaveTime || product.weaveTime || '';
-      const itemSku = matchedVariant?.sku || product.sku || '';
+      const itemSku = colorRes.matchedColor?.sku ? (matchedVariant?.sku ? `${matchedVariant.sku}-${colorRes.matchedColor.sku}` : colorRes.matchedColor.sku) : (matchedVariant?.sku || product.sku || '');
+      const itemImage = (colorRes.matchedColor?.images && colorRes.matchedColor.images.length > 0) ? colorRes.matchedColor.images[0] : (product.thumbnail || (product.images && product.images[0]) || product.texture);
 
       validatedItems.push({
         productId: product._id,
         name: product.name,
-        image: product.thumbnail || (product.images && product.images[0]) || product.texture,
+        image: itemImage,
         price: authoritativePrice,
         quantity: reqQty,
         dimensions: itemDimensions,
@@ -367,6 +401,8 @@ export const verifyPaymentAndCreateOrder = async (req, res, next) => {
         variantId,
         size: sizeLabel,
         selectedVariant: sizeLabel,
+        colorVariantId: colorRes.colorVariantId,
+        color: colorRes.colorName,
         sku: itemSku,
         length: itemLength,
         width: itemWidth,

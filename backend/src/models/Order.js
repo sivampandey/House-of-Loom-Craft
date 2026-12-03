@@ -14,6 +14,8 @@ const orderItemSchema = new mongoose.Schema({
   variantId: { type: String, default: '' },
   size: { type: String, default: '' },
   selectedVariant: { type: String, default: '' },
+  colorVariantId: { type: String, default: '' },
+  color: { type: String, default: '' },
   sku: { type: String, default: '' },
   length: { type: Number, default: null },
   width: { type: Number, default: null },

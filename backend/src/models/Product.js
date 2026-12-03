@@ -96,6 +96,56 @@ const variantSchema = new mongoose.Schema({
   }
 }, { _id: false });
 
+const colorVariantSchema = new mongoose.Schema({
+  id: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  name: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  swatch: {
+    type: String,
+    default: '',
+    trim: true
+  },
+  images: [{ type: String }],
+  sku: {
+    type: String,
+    default: '',
+    trim: true
+  },
+  price: {
+    type: Number,
+    default: null,
+    min: 0,
+    validate: {
+      validator: (v) => v === null || v === undefined || (Number.isFinite(v) && v >= 0),
+      message: 'Color variant price must be a finite, non-negative number or null.'
+    }
+  },
+  stock: {
+    type: Number,
+    default: null,
+    min: 0,
+    validate: {
+      validator: (v) => v === null || v === undefined || (Number.isFinite(v) && v >= 0),
+      message: 'Color variant stock must be a finite, non-negative number or null.'
+    }
+  },
+  active: {
+    type: Boolean,
+    default: true
+  },
+  isDefault: {
+    type: Boolean,
+    default: false
+  }
+}, { _id: false });
+
 const imageAssetSchema = new mongoose.Schema({
   url: { type: String, required: true },
   publicId: { type: String, default: '' },
@@ -118,6 +168,8 @@ const productSchema = new mongoose.Schema({
   collection: { type: String, required: true, index: true }, // e.g. 'hand-knotted', 'hand-tufted'
   collectionName: { type: String, default: '' },
   color: { type: String, default: '', trim: true },
+  hasColorVariants: { type: Boolean, default: false, index: true },
+  colorVariants: [colorVariantSchema],
   material: { type: String, default: '' },
   dimensions: { type: String, default: '' },
   knotDensity: { type: String, default: '' },
@@ -194,6 +246,39 @@ productSchema.pre('validate', function(next) {
       if (Number.isFinite(minActivePrice)) {
         this.price = minActivePrice;
       }
+    }
+  }
+  if (this.hasColorVariants && Array.isArray(this.colorVariants) && this.colorVariants.length > 0) {
+    const seenColorIds = new Set();
+    const seenColorNames = new Set();
+    let defaultColorCount = 0;
+
+    for (let i = 0; i < this.colorVariants.length; i++) {
+      const c = this.colorVariants[i];
+      if (!c.id || !c.id.trim()) {
+        c.id = `clr_${Date.now()}_${i}_${Math.floor(Math.random() * 1000)}`;
+      }
+      if (seenColorIds.has(c.id)) {
+        return next(new Error(`Duplicate color variant ID "${c.id}" detected.`));
+      }
+      seenColorIds.add(c.id);
+
+      const normalizedName = (c.name || '').trim().toLowerCase();
+      if (!normalizedName) {
+        return next(new Error('Every color variant must specify a non-empty color name.'));
+      }
+      if (seenColorNames.has(normalizedName)) {
+        return next(new Error(`Duplicate color variant "${c.name}" detected. Each color option must be unique.`));
+      }
+      seenColorNames.add(normalizedName);
+
+      if (c.isDefault) {
+        defaultColorCount++;
+      }
+    }
+
+    if (defaultColorCount > 1) {
+      return next(new Error('Only one color variant can be marked as default.'));
     }
   }
   next();

@@ -80,7 +80,28 @@ export function normalizeProduct(raw) {
         vDimensions = vSize;
       }
 
-      return {
+      // Normalize color variants if present
+  const hasColorVariants = Boolean(raw.hasColorVariants && Array.isArray(raw.colorVariants) && raw.colorVariants.length > 0);
+  let normalizedColorVariants = [];
+  let defaultColorVariant = null;
+
+  if (hasColorVariants) {
+    normalizedColorVariants = raw.colorVariants.map((c, idx) => ({
+      id: c.id || `clr_${idx}`,
+      name: (c.name || '').trim(),
+      swatch: (c.swatch || '').trim(),
+      images: Array.isArray(c.images) ? c.images.filter(Boolean) : [],
+      sku: (c.sku || '').trim(),
+      price: c.price !== null && c.price !== undefined && c.price !== '' ? Number(c.price) : null,
+      stock: c.stock !== null && c.stock !== undefined && c.stock !== '' ? Number(c.stock) : null,
+      active: c.active !== false,
+      isDefault: Boolean(c.isDefault)
+    }));
+    const activeColors = normalizedColorVariants.filter(c => c.active !== false);
+    defaultColorVariant = activeColors.find(c => c.isDefault) || activeColors[0] || null;
+  }
+
+  return {
         id: v.id || `var_${idx}`,
         size: vSize,
         sku: (v.sku || '').trim(),
@@ -113,6 +134,27 @@ export function normalizeProduct(raw) {
     ? (Number(raw.price) || minVariantPrice)
     : (Number(raw.price) || 0);
 
+  // Normalize color variants if present
+  const hasColorVariants = Boolean(raw.hasColorVariants && Array.isArray(raw.colorVariants) && raw.colorVariants.length > 0);
+  let normalizedColorVariants = [];
+  let defaultColorVariant = null;
+
+  if (hasColorVariants) {
+    normalizedColorVariants = raw.colorVariants.map((c, idx) => ({
+      id: c.id || `clr_${idx}`,
+      name: (c.name || '').trim(),
+      swatch: (c.swatch || '').trim(),
+      images: Array.isArray(c.images) ? c.images.filter(Boolean) : [],
+      sku: (c.sku || '').trim(),
+      price: c.price !== null && c.price !== undefined && c.price !== '' ? Number(c.price) : null,
+      stock: c.stock !== null && c.stock !== undefined && c.stock !== '' ? Number(c.stock) : null,
+      active: c.active !== false,
+      isDefault: Boolean(c.isDefault)
+    }));
+    const activeColors = normalizedColorVariants.filter(c => c.active !== false);
+    defaultColorVariant = activeColors.find(c => c.isDefault) || activeColors[0] || null;
+  }
+
   return {
     ...raw,
     id: pId,
@@ -140,6 +182,9 @@ export function normalizeProduct(raw) {
     isActive: raw.isActive !== false,
     dimensions: raw.dimensions || '',
     color: raw.color || '',
+    hasColorVariants,
+    colorVariants: normalizedColorVariants,
+    defaultColorVariant,
     material: raw.material || '',
     knotDensity: raw.knotDensity || '',
     origin: raw.origin || 'Bhadohi, U.P. (India)',

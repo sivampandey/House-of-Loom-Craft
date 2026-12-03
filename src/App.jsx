@@ -121,15 +121,18 @@ function AppContent() {
     navigate('/checkout');
   };
 
-  const handleBuyNow = (product, variant) => {
+  const handleBuyNow = (product, variant, colorVariant) => {
     setQuickViewProduct(null);
     addToCart(
       product,
       1,
       variant ? variant.size : '',
       variant ? variant.id : '',
-      variant ? variant.price : product.price,
-      variant ? variant.size : ''
+      variant ? variant.price : (colorVariant?.price ?? product.price),
+      variant ? variant.size : '',
+      colorVariant ? colorVariant.id : '',
+      colorVariant ? colorVariant.name : '',
+      colorVariant?.images?.[0] || ''
     );
     navigate('/checkout');
   };
@@ -444,20 +447,24 @@ function AppContent() {
             product={quickViewProduct}
             isOpen={!!quickViewProduct}
             onClose={() => setQuickViewProduct(null)}
-            onAddToCart={(p, variant) => {
+            onAddToCart={(p, variant, colorVariant) => {
               addToCart(
                 p,
                 1,
                 variant ? variant.size : '',
                 variant ? variant.id : '',
-                variant ? variant.price : p.price,
-                variant ? variant.size : ''
+                variant ? variant.price : (colorVariant?.price ?? p.price),
+                variant ? variant.size : '',
+                colorVariant ? colorVariant.id : '',
+                colorVariant ? colorVariant.name : '',
+                colorVariant?.images?.[0] || ''
               );
               const sizeTag = variant ? ` (${variant.size})` : '';
-              showToast('cart', 'Added to Bag', `${p.name}${sizeTag} placed in your shopping bag.`);
+              const colorTag = colorVariant ? ` — ${colorVariant.name}` : '';
+              showToast('cart', 'Added to Bag', `${p.name}${sizeTag}${colorTag} placed in your shopping bag.`);
             }}
-            onBuyNow={(p, variant) => {
-              handleBuyNow(p, variant);
+            onBuyNow={(p, variant, colorVariant) => {
+              handleBuyNow(p, variant, colorVariant);
             }}
             onToggleWishlist={async (p) => {
               const res = await toggleWishlist(p);

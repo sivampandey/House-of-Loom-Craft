@@ -402,7 +402,35 @@ export default function AdminProductsPage() {
 
                       {/* Color */}
                       <td className="py-3 px-3 xl:px-4">
-                        {p.color && p.color.trim() ? (
+                        {p.hasColorVariants && Array.isArray(p.colorVariants) && p.colorVariants.length > 0 ? (
+                          <div className="space-y-1 max-w-[170px]">
+                            <div className="flex flex-wrap gap-1">
+                              {p.colorVariants.map((clr) => (
+                                <span
+                                  key={clr.id || clr.name}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FAF7F0] border text-[10px] font-medium whitespace-nowrap ${
+                                    clr.active === false
+                                      ? 'border-[#DACDB3]/50 text-[#544131]/50 line-through'
+                                      : 'border-[#DACDB3] text-[#362B21]'
+                                  }`}
+                                >
+                                  {clr.swatch && (
+                                    <span
+                                      className="w-2.5 h-2.5 rounded-full border border-[#362B21]/20 shrink-0"
+                                      style={{ backgroundColor: clr.swatch }}
+                                    />
+                                  )}
+                                  <span>{clr.name}</span>
+                                </span>
+                              ))}
+                            </div>
+                            {p.colorVariants.length > 1 && (
+                              <span className="text-[9.5px] uppercase tracking-wider font-bold text-[#55694A] block">
+                                {p.colorVariants.length} color variants
+                              </span>
+                            )}
+                          </div>
+                        ) : p.color && p.color.trim() ? (
                           <div className="flex flex-wrap gap-1 max-w-[150px]">
                             {p.color.split(',').map((c) => c.trim()).filter(Boolean).map((c, idx) => (
                               <span

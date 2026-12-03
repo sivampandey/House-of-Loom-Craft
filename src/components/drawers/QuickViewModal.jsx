@@ -15,11 +15,16 @@ export default function QuickViewModal({
   const { formatPrice } = useCurrency();
   const [added, setAdded] = useState(false);
   const [selectedVariantId, setSelectedVariantId] = useState('');
+  const [selectedColorId, setSelectedColorId] = useState('');
 
   const product = rawProduct ? normalizeProduct(rawProduct) || rawProduct : null;
 
   const activeVariants = product && product.hasVariants && Array.isArray(product.variants)
     ? product.variants.filter(v => v.active !== false)
+    : [];
+
+  const activeColorVariants = product && product.hasColorVariants && Array.isArray(product.colorVariants)
+    ? product.colorVariants.filter(c => c.active !== false)
     : [];
 
   useEffect(() => {
@@ -29,16 +34,30 @@ export default function QuickViewModal({
     } else {
       setSelectedVariantId('');
     }
-  }, [product?.id, product?._id, activeVariants.length]);
+    if (activeColorVariants.length > 0) {
+      const defClr = activeColorVariants.find(c => c.isDefault) || activeColorVariants[0];
+      setSelectedColorId(defClr ? defClr.id : '');
+    } else {
+      setSelectedColorId('');
+    }
+  }, [product?.id, product?._id, activeVariants.length, activeColorVariants.length]);
 
   if (!isOpen || !product) return null;
 
   const selectedVariant = activeVariants.find(v => v.id === selectedVariantId) || (activeVariants.length > 0 ? activeVariants[0] : null);
+  const selectedColorVariant = activeColorVariants.find(c => c.id === selectedColorId) || (activeColorVariants.length > 0 ? activeColorVariants[0] : null);
 
-  const displayedPrice = selectedVariant ? selectedVariant.price : product.price;
-  const displayedStock = selectedVariant
+  const displayedPrice = selectedVariant
+    ? selectedVariant.price
+    : (selectedColorVariant && selectedColorVariant.price !== null && selectedColorVariant.price !== undefined
+      ? selectedColorVariant.price
+      : product.price);
+  let displayedStock = selectedVariant
     ? (typeof selectedVariant.stock === 'number' ? selectedVariant.stock : product.stock)
     : product.stock;
+  if (selectedColorVariant && typeof selectedColorVariant.stock === 'number') {
+    displayedStock = Math.min(displayedStock ?? selectedColorVariant.stock, selectedColorVariant.stock);
+  }
 
   const isOutOfStock = (displayedStock !== undefined && Number(displayedStock) <= 0) || product.isAvailable === false || product.inStock === false;
 
@@ -67,7 +86,7 @@ export default function QuickViewModal({
 
   const handleAdd = () => {
     if (isOutOfStock) return;
-    onAddToCart(product, selectedVariant);
+    onAddToCart(product, selectedVariant, selectedColorVariant);
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
   };
@@ -75,7 +94,7 @@ export default function QuickViewModal({
   const handleInstantBuy = () => {
     if (isOutOfStock) return;
     if (onBuyNow) {
-      onBuyNow(product, selectedVariant);
+      onBuyNow(product, selectedVariant, selectedColorVariant);
     } else {
       handleAdd();
     }
@@ -100,7 +119,7 @@ export default function QuickViewModal({
           {/* Visual Showcase */}
           <div className="relative bg-[#3C4A34] p-8 flex items-center justify-center border-b lg:border-b-0 lg:border-r border-[#6D7F62]/60 min-h-[300px] lg:min-h-[480px]">
             <img 
-              src={getProductImage(product)} 
+              src={(selectedColorVariant?.images && selectedColorVariant.images.length > 0) ? selectedColorVariant.images[0] : getProductImage(product)} 
               alt={product.name} 
               onError={(e) => {
                 e.currentTarget.onerror = null;
@@ -146,6 +165,49 @@ export default function QuickViewModal({
                 {product.description}
               </p>
             </div>
+
+            {/* Color Variant Selector */}
+            {activeColorVariants.length > 0 && (
+              <div className="p-3.5 bg-[#3C4A34] rounded-xl border border-[#6D7F62]/60 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-[#D4BC9F] uppercase tracking-wider font-bold">Select Color</span>
+                  {selectedColorVariant && (
+                    <span className="text-[11px] text-[#FAF7F0] bg-[#5D7053] px-2 py-0.5 rounded font-medium">
+                      {selectedColorVariant.name}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {activeColorVariants.map((clr) => {
+                    const isSelected = selectedColorVariant?.id === clr.id;
+                    const isColorOut = typeof clr.stock === 'number' && clr.stock <= 0;
+                    return (
+                      <button
+                        key={clr.id}
+                        type="button"
+                        disabled={isColorOut}
+                        onClick={() => setSelectedColorId(clr.id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-all ${
+                          isSelected
+                            ? 'bg-[#5D7053] border-[#FAF7F0] text-[#FAF7F0] shadow font-semibold'
+                            : isColorOut
+                            ? 'bg-[#2E3A28]/50 border-[#4D5E44] text-[#FAF7F0]/40 cursor-not-allowed line-through'
+                            : 'bg-[#374530] border-[#6D7F62] text-[#FAF7F0] hover:border-[#85997A]'
+                        }`}
+                      >
+                        {clr.swatch && (
+                          <span
+                            className="w-3 h-3 rounded-full border border-[#FAF7F0]/50 shrink-0"
+                            style={{ backgroundColor: clr.swatch }}
+                          />
+                        )}
+                        <span>{clr.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Size Variants Selector */}
             {activeVariants.length > 0 && (
@@ -207,7 +269,12 @@ export default function QuickViewModal({
                 <span className="text-[#D4BC9F] block text-[10px] uppercase tracking-wider font-bold">Lead / Delivery Time</span>
                 <span className="text-[#FAF7F0] font-medium mt-0.5 block">{currentLeadTime}</span>
               </div>
-              {product.color && (
+              {selectedColorVariant ? (
+                <div>
+                  <span className="text-[#D4BC9F] block text-[10px] uppercase tracking-wider font-bold">Selected Color</span>
+                  <span className="text-[#FAF7F0] font-medium mt-0.5 block">{selectedColorVariant.name}</span>
+                </div>
+              ) : product.color && (
                 <div>
                   <span className="text-[#D4BC9F] block text-[10px] uppercase tracking-wider font-bold">Color / Palette</span>
                   <span className="text-[#FAF7F0] font-medium mt-0.5 block">{product.color}</span>

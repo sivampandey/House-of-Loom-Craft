@@ -24,6 +24,7 @@ export default function ProductDetailPage({ onShowToast }) {
   const [related, setRelated] = useState([]);
   const [selectedImage, setSelectedImage] = useState('');
   const [selectedVariantId, setSelectedVariantId] = useState('');
+  const [selectedColorId, setSelectedColorId] = useState('');
   const [sizeError, setSizeError] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -47,6 +48,15 @@ export default function ProductDetailPage({ onShowToast }) {
             : [];
           const defaultVar = activeVars.find(v => v.isDefault);
           setSelectedVariantId(defaultVar ? defaultVar.id : '');
+
+          const activeColors = norm.hasColorVariants && Array.isArray(norm.colorVariants)
+            ? norm.colorVariants.filter(c => c.active !== false)
+            : [];
+          const defaultClr = activeColors.find(c => c.isDefault) || activeColors[0];
+          setSelectedColorId(defaultClr ? defaultClr.id : '');
+          if (defaultClr?.images?.length > 0) {
+            setSelectedImage(defaultClr.images[0]);
+          }
         } else {
           // Fallback to local data
           const local = carpetsData.find(c => c.slug === slug || c.id === slug);
@@ -74,6 +84,15 @@ export default function ProductDetailPage({ onShowToast }) {
             : [];
           const defaultVar = activeVars.find(v => v.isDefault);
           setSelectedVariantId(defaultVar ? defaultVar.id : '');
+
+          const activeColors = norm.hasColorVariants && Array.isArray(norm.colorVariants)
+            ? norm.colorVariants.filter(c => c.active !== false)
+            : [];
+          const defaultClr = activeColors.find(c => c.isDefault) || activeColors[0];
+          setSelectedColorId(defaultClr ? defaultClr.id : '');
+          if (defaultClr?.images?.length > 0) {
+            setSelectedImage(defaultClr.images[0]);
+          }
         }
       } finally {
         setLoading(false);
@@ -121,18 +140,30 @@ export default function ProductDetailPage({ onShowToast }) {
 
   const selectedVariant = activeVariants.find(v => v.id === selectedVariantId) || null;
 
-  // Resolve dynamic price and stock based on variant selection
+  const activeColorVariants = product.hasColorVariants && Array.isArray(product.colorVariants)
+    ? product.colorVariants.filter(c => c.active !== false)
+    : [];
+
+  const selectedColorVariant = activeColorVariants.find(c => c.id === selectedColorId) || activeColorVariants[0] || null;
+
+  // Resolve dynamic price and stock based on size & color variant selection
   const displayedPrice = selectedVariant
     ? selectedVariant.price
-    : (activeVariants.length > 0 && product.hasPriceRange ? product.minVariantPrice : product.price);
+    : (selectedColorVariant && selectedColorVariant.price !== null && selectedColorVariant.price !== undefined
+      ? selectedColorVariant.price
+      : (activeVariants.length > 0 && product.hasPriceRange ? product.minVariantPrice : product.price));
 
   const displayedComparePrice = selectedVariant
     ? selectedVariant.compareAtPrice
     : (!selectedVariantId && product.hasPriceRange ? null : product.compareAtPrice);
 
-  const availableStock = selectedVariant
+  let availableStock = selectedVariant
     ? (typeof selectedVariant.stock === 'number' ? selectedVariant.stock : product.stock)
     : product.stock;
+
+  if (selectedColorVariant && typeof selectedColorVariant.stock === 'number') {
+    availableStock = Math.min(availableStock ?? selectedColorVariant.stock, selectedColorVariant.stock);
+  }
 
   const isOutOfStock = (availableStock !== undefined && Number(availableStock) <= 0) || product.isAvailable === false;
 
@@ -153,12 +184,16 @@ export default function ProductDetailPage({ onShowToast }) {
         quantity,
         selectedVariant ? selectedVariant.size : '',
         selectedVariant ? selectedVariant.id : '',
-        selectedVariant ? selectedVariant.price : product.price,
-        selectedVariant ? selectedVariant.size : ''
+        selectedVariant ? selectedVariant.price : (selectedColorVariant?.price ?? product.price),
+        selectedVariant ? selectedVariant.size : '',
+        selectedColorVariant ? selectedColorVariant.id : '',
+        selectedColorVariant ? selectedColorVariant.name : '',
+        selectedColorVariant?.images?.[0] || selectedImage
       );
       if (onShowToast) {
         const sizeTag = selectedVariant ? ` (${selectedVariant.size})` : '';
-        onShowToast('cart', 'Added to Bag', `${quantity}x ${product.name}${sizeTag} placed in your shopping bag.`);
+        const colorTag = selectedColorVariant ? ` — ${selectedColorVariant.name}` : '';
+        onShowToast('cart', 'Added to Bag', `${quantity}x ${product.name}${sizeTag}${colorTag} placed in your shopping bag.`);
       }
     } catch (err) {
       if (onShowToast) {
@@ -185,8 +220,11 @@ export default function ProductDetailPage({ onShowToast }) {
         quantity,
         selectedVariant ? selectedVariant.size : '',
         selectedVariant ? selectedVariant.id : '',
-        selectedVariant ? selectedVariant.price : product.price,
-        selectedVariant ? selectedVariant.size : ''
+        selectedVariant ? selectedVariant.price : (selectedColorVariant?.price ?? product.price),
+        selectedVariant ? selectedVariant.size : '',
+        selectedColorVariant ? selectedColorVariant.id : '',
+        selectedColorVariant ? selectedColorVariant.name : '',
+        selectedColorVariant?.images?.[0] || selectedImage
       );
       navigate('/checkout');
     } catch (err) {
@@ -215,6 +253,10 @@ export default function ProductDetailPage({ onShowToast }) {
     product.texture,
     ...(product.images || [])
   ].filter((img, idx, self) => Boolean(img) && self.indexOf(img) === idx);
+
+  const galleryImages = (selectedColorVariant && selectedColorVariant.images && selectedColorVariant.images.length > 0)
+    ? selectedColorVariant.images
+    : allImages;
 
   // Size-specific dynamic attributes with strict isolation
   const hasVariants = activeVariants.length > 0;
@@ -264,6 +306,12 @@ export default function ProductDetailPage({ onShowToast }) {
   const selectedSizeDescriptor = selectedVariant
     ? `${selectedVariant.size}${selectedVariant.dimensions ? ` (${selectedVariant.dimensions})` : ''}`
     : product.dimensions || 'Standard';
+
+  if (selectedColorVariant?.sku) {
+    currentSku = currentSku && currentSku !== selectedColorVariant.sku
+      ? `${currentSku}-${selectedColorVariant.sku}`
+      : selectedColorVariant.sku;
+  }
 
   const whatsappConciergeMsg = encodeURIComponent(
     `Hello House of Loom & Craft,\n\nI am inquiring about the piece: *${product.name}* (Selected Size: ${selectedSizeDescriptor}, Price: ${formatPrice(displayedPrice)}).\nCould you provide more details regarding custom weaving or delivery?`
@@ -337,9 +385,9 @@ export default function ProductDetailPage({ onShowToast }) {
             </div>
 
             {/* Thumbnail Gallery */}
-            {allImages.length > 1 && (
+            {galleryImages.length > 1 && (
               <div className="flex items-center gap-3 overflow-x-auto pb-2">
-                {allImages.map((img, i) => (
+                {galleryImages.map((img, i) => (
                   <button
                     key={i}
                     onClick={() => setSelectedImage(img)}
@@ -456,6 +504,71 @@ export default function ProductDetailPage({ onShowToast }) {
                 </div>
               </div>
             </div>
+
+            {/* Color Variant Selector */}
+            {activeColorVariants.length > 0 && (
+              <div className="p-5 rounded-2xl bg-[#EFE8D8] border border-[#DACDB3] space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs uppercase tracking-wider font-sans font-bold text-[#362B21]">
+                    Select Color
+                  </span>
+                  {selectedColorVariant && (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[#55694A] font-bold bg-[#FAF7F0] px-2.5 py-0.5 rounded-full border border-[#DACDB3]">
+                      {selectedColorVariant.swatch && (
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-[#362B21]/20 shrink-0"
+                          style={{ backgroundColor: selectedColorVariant.swatch }}
+                        />
+                      )}
+                      <span>{selectedColorVariant.name}</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Product color options">
+                  {activeColorVariants.map((clr) => {
+                    const isSelected = (selectedColorVariant?.id || '') === clr.id;
+                    const isColorOut = typeof clr.stock === 'number' && clr.stock <= 0;
+
+                    return (
+                      <button
+                        key={clr.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        disabled={isColorOut}
+                        onClick={() => {
+                          setSelectedColorId(clr.id);
+                          if (clr.images && clr.images.length > 0) {
+                            setSelectedImage(clr.images[0]);
+                          } else {
+                            setSelectedImage(product.image || DEFAULT_FALLBACK_IMAGE);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-sans font-semibold transition-all ${
+                          isSelected
+                            ? 'bg-[#55694A] text-[#FAF7F0] border-[#44543B] shadow-md scale-[1.02]'
+                            : isColorOut
+                            ? 'bg-[#E5DDCB]/50 border-[#DACDB3]/50 text-[#8C7E6C] cursor-not-allowed opacity-60 line-through'
+                            : 'bg-[#FAF7F0] border-[#DACDB3] text-[#362B21] hover:border-[#55694A]'
+                        }`}
+                      >
+                        {clr.swatch && (
+                          <span
+                            className={`w-4 h-4 rounded-full border shrink-0 ${
+                              isSelected ? 'border-[#FAF7F0]/80' : 'border-[#362B21]/25'
+                            }`}
+                            style={{ backgroundColor: clr.swatch }}
+                          />
+                        )}
+                        <span>{clr.name}</span>
+                        {isSelected && <Check className="w-3.5 h-3.5 text-[#D4BC9F] shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Size & Pricing Variant Selector */}
             {activeVariants.length > 0 && (
@@ -596,7 +709,20 @@ export default function ProductDetailPage({ onShowToast }) {
                   <span className="font-mono text-[#544131] text-right font-semibold">{currentSku}</span>
                 </div>
               )}
-              {product.color && (
+              {selectedColorVariant ? (
+                <div className="py-2.5 flex justify-between items-center">
+                  <span className="text-[#4E3C2B] font-medium">Selected Color</span>
+                  <span className="inline-flex items-center gap-1.5 text-[#362B21] font-semibold text-right">
+                    {selectedColorVariant.swatch && (
+                      <span
+                        className="w-3 h-3 rounded-full border border-[#362B21]/25 shrink-0"
+                        style={{ backgroundColor: selectedColorVariant.swatch }}
+                      />
+                    )}
+                    <span>{selectedColorVariant.name}</span>
+                  </span>
+                </div>
+              ) : product.color && (
                 <div className="py-2.5 flex justify-between items-center">
                   <span className="text-[#4E3C2B] font-medium">Color / Palette</span>
                   <span className="text-[#362B21] font-medium text-right max-w-[65%]">{product.color}</span>

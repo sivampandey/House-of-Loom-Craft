@@ -23,6 +23,14 @@ const cartItemSchema = new mongoose.Schema({
   selectedVariant: {
     type: String,
     default: ''
+  },
+  colorVariantId: {
+    type: String,
+    default: ''
+  },
+  color: {
+    type: String,
+    default: ''
   }
 }, { _id: true });
 

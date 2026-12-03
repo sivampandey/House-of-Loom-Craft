@@ -13,7 +13,11 @@ import {
   Layers,
   CheckCircle2,
   Sliders,
-  DollarSign
+  DollarSign,
+  Palette,
+  ChevronUp,
+  ChevronDown,
+  Upload
 } from 'lucide-react';
 import ProductImageUploader from '../../components/admin/ProductImageUploader';
 
@@ -80,6 +84,8 @@ export default function AdminProductFormPage() {
     stock: 10,
     hasVariants: false,
     variants: [],
+    hasColorVariants: false,
+    colorVariants: [],
     dimensions: '',
     color: '',
     material: '',
@@ -104,6 +110,7 @@ export default function AdminProductFormPage() {
   const [newDetailText, setNewDetailText] = useState('');
   const [loading, setLoading] = useState(isEditing);
   const [saving, setSaving] = useState(false);
+  const [uploadingColorId, setUploadingColorId] = useState(null);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
@@ -136,6 +143,22 @@ export default function AdminProductFormPage() {
 
             const hasVars = Boolean(p.hasVariants || parsedVariants.length > 0);
 
+            const parsedColorVariants = Array.isArray(p.colorVariants) && p.colorVariants.length > 0
+              ? p.colorVariants.map((c, i) => ({
+                id: c.id || `clr_${Date.now()}_${i}`,
+                name: c.name || '',
+                swatch: c.swatch || '',
+                images: Array.isArray(c.images) ? c.images : [],
+                sku: c.sku || '',
+                price: c.price !== undefined && c.price !== null ? c.price : '',
+                stock: c.stock !== undefined && c.stock !== null ? c.stock : '',
+                active: c.active !== false,
+                isDefault: Boolean(c.isDefault)
+              }))
+              : [];
+
+            const hasColors = Boolean(p.hasColorVariants || parsedColorVariants.length > 0);
+
             setFormData({
               name: p.name || '',
               slug: p.slug || '',
@@ -148,6 +171,8 @@ export default function AdminProductFormPage() {
               stock: p.stock ?? 10,
               hasVariants: hasVars,
               variants: parsedVariants,
+              hasColorVariants: hasColors,
+              colorVariants: parsedColorVariants,
               dimensions: p.dimensions || '',
               color: p.color || '',
               material: p.material || '',
@@ -404,6 +429,159 @@ export default function AdminProductFormPage() {
     }));
   };
 
+  // ==================== COLOR VARIANT HANDLERS ====================
+  const handleToggleColorVariants = (enabled) => {
+    setFormData((prev) => {
+      let currentColors = [...prev.colorVariants];
+      if (enabled && currentColors.length === 0) {
+        const seedNames = (prev.color || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (seedNames.length > 0) {
+          currentColors = seedNames.map((name, idx) => ({
+            id: `clr_${Date.now()}_${idx}`,
+            name,
+            swatch: '',
+            images: [],
+            sku: '',
+            price: '',
+            stock: '',
+            active: true,
+            isDefault: idx === 0
+          }));
+        } else {
+          currentColors = [{
+            id: `clr_${Date.now()}_0`,
+            name: '',
+            swatch: '',
+            images: [],
+            sku: '',
+            price: '',
+            stock: '',
+            active: true,
+            isDefault: true
+          }];
+        }
+      }
+      return {
+        ...prev,
+        hasColorVariants: enabled,
+        colorVariants: currentColors
+      };
+    });
+  };
+
+  const handleAddColorVariant = () => {
+    setFormData((prev) => ({
+      ...prev,
+      colorVariants: [
+        ...prev.colorVariants,
+        {
+          id: `clr_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+          name: '',
+          swatch: '',
+          images: [],
+          sku: '',
+          price: '',
+          stock: '',
+          active: true,
+          isDefault: prev.colorVariants.length === 0
+        }
+      ]
+    }));
+  };
+
+  const handleColorVariantChange = (index, field, value) => {
+    setFormData((prev) => {
+      const updated = prev.colorVariants.map((c, idx) => {
+        if (field === 'isDefault') {
+          return { ...c, isDefault: idx === index };
+        }
+        if (idx !== index) return c;
+        return { ...c, [field]: value };
+      });
+      return { ...prev, colorVariants: updated };
+    });
+  };
+
+  const handleRemoveColorVariant = (index) => {
+    setFormData((prev) => {
+      const filtered = prev.colorVariants.filter((_, idx) => idx !== index);
+      if (filtered.length > 0 && !filtered.some((c) => c.isDefault)) {
+        filtered[0] = { ...filtered[0], isDefault: true };
+      }
+      return { ...prev, colorVariants: filtered };
+    });
+  };
+
+  const handleMoveColorVariant = (index, direction) => {
+    setFormData((prev) => {
+      const targetIdx = index + direction;
+      if (targetIdx < 0 || targetIdx >= prev.colorVariants.length) return prev;
+      const copy = [...prev.colorVariants];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(targetIdx, 0, moved);
+      return { ...prev, colorVariants: copy };
+    });
+  };
+
+  const handleToggleColorImage = (colorIndex, imgUrl) => {
+    setFormData((prev) => {
+      const updated = prev.colorVariants.map((c, idx) => {
+        if (idx !== colorIndex) return c;
+        const currentImgs = Array.isArray(c.images) ? c.images : [];
+        const exists = currentImgs.includes(imgUrl);
+        return {
+          ...c,
+          images: exists ? currentImgs.filter((u) => u !== imgUrl) : [...currentImgs, imgUrl]
+        };
+      });
+      return { ...prev, colorVariants: updated };
+    });
+  };
+
+  const handleUploadColorImages = async (colorIndex, colorId, files) => {
+    if (!files || files.length === 0) return;
+    setUploadingColorId(colorId);
+    setError('');
+    try {
+      const res = await adminAPI.uploadMultipleImages(Array.from(files));
+      if (res?.success && Array.isArray(res.images) && res.images.length > 0) {
+        const uploadedUrls = res.images.map((img) => img.url).filter(Boolean);
+        const newAssets = res.images.map((img) => ({
+          url: img.url,
+          publicId: img.publicId || '',
+          width: img.width,
+          height: img.height,
+          format: img.format
+        }));
+
+        setFormData((prev) => {
+          const mergedGallery = [...new Set([...(prev.images || []), ...uploadedUrls])];
+          const updatedColors = prev.colorVariants.map((c, idx) => {
+            if (idx !== colorIndex) return c;
+            return {
+              ...c,
+              images: [...new Set([...(c.images || []), ...uploadedUrls])]
+            };
+          });
+          return {
+            ...prev,
+            images: mergedGallery,
+            thumbnail: prev.thumbnail || mergedGallery[0] || '',
+            imageAssets: [...(prev.imageAssets || []), ...newAssets],
+            colorVariants: updatedColors
+          };
+        });
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to upload color variant images.');
+    } finally {
+      setUploadingColorId(null);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -530,10 +708,65 @@ export default function AdminProductFormPage() {
         throw new Error('Please upload at least one product photograph before publishing.');
       }
 
+      let payloadColorVariants = [];
+      if (formData.hasColorVariants) {
+        if (!Array.isArray(formData.colorVariants) || formData.colorVariants.length === 0) {
+          throw new Error('Please add at least one color variant or disable Color Variants.');
+        }
+
+        const seenColorNames = new Set();
+        let hasDefaultColor = false;
+
+        payloadColorVariants = formData.colorVariants.map((c, idx) => {
+          const trimmedName = (c.name || '').trim();
+          if (!trimmedName) {
+            throw new Error(`Color variant #${idx + 1} must have a non-empty color name.`);
+          }
+          const normName = trimmedName.toLowerCase();
+          if (seenColorNames.has(normName)) {
+            throw new Error(`Duplicate color "${trimmedName}" detected. Each color variant must be unique.`);
+          }
+          seenColorNames.add(normName);
+
+          const cPrice = c.price !== '' && c.price !== null && c.price !== undefined ? Number(c.price) : null;
+          if (cPrice !== null && (isNaN(cPrice) || cPrice < 0)) {
+            throw new Error(`Color "${trimmedName}" price must be a valid non-negative number.`);
+          }
+
+          const cStock = c.stock !== '' && c.stock !== null && c.stock !== undefined ? Number(c.stock) : null;
+          if (cStock !== null && (isNaN(cStock) || cStock < 0)) {
+            throw new Error(`Color "${trimmedName}" stock cannot be negative.`);
+          }
+
+          if (c.isDefault && c.active !== false) {
+            hasDefaultColor = true;
+          }
+
+          return {
+            id: c.id || `clr_${Date.now()}_${idx}`,
+            name: trimmedName,
+            swatch: (c.swatch || '').trim(),
+            images: Array.isArray(c.images) ? c.images.filter(Boolean) : [],
+            sku: (c.sku || '').trim(),
+            price: cPrice,
+            stock: cStock,
+            active: c.active !== false,
+            isDefault: Boolean(c.isDefault)
+          };
+        });
+
+        const activeColors = payloadColorVariants.filter((c) => c.active);
+        if (!hasDefaultColor && activeColors.length > 0) {
+          activeColors[0].isDefault = true;
+        }
+      }
+
       const payload = {
         ...formData,
         sku: (formData.sku || '').trim(),
-        color: (formData.color || '').trim(),
+        color: (formData.color || '').trim() || (formData.hasColorVariants ? payloadColorVariants.filter((c) => c.active).map((c) => c.name).join(', ') : ''),
+        hasColorVariants: Boolean(formData.hasColorVariants),
+        colorVariants: payloadColorVariants,
         dispatchTime: (formData.dispatchTime || '').trim(),
         thumbnail: resolvedThumbnail,
         images: Array.isArray(formData.images) && formData.images.length > 0 ? formData.images : [resolvedThumbnail],
@@ -1327,6 +1560,266 @@ export default function AdminProductFormPage() {
             }}
             onError={(msg) => setError(msg)}
           />
+        </div>
+
+        {/* Section 4B: Color Variants */}
+        <div className="bg-[#EFE8D8] rounded-2xl border border-[#DACDB3] p-6 space-y-5 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#DACDB3] pb-3">
+            <div className="flex items-center gap-2.5">
+              <Palette className="w-5 h-5 text-[#55694A]" />
+              <div>
+                <h2 className="font-serif text-xl text-[#362B21] font-medium">
+                  Color Variants
+                </h2>
+                <p className="text-xs text-[#544131]/70 font-sans">
+                  Let customers select product colors and view color-specific images, swatches, SKUs, and stock.
+                </p>
+              </div>
+            </div>
+
+            <label className="inline-flex items-center gap-2.5 cursor-pointer bg-[#FAF7F0] px-3.5 py-2 rounded-xl border border-[#DACDB3]">
+              <input
+                type="checkbox"
+                checked={Boolean(formData.hasColorVariants)}
+                onChange={(e) => handleToggleColorVariants(e.target.checked)}
+                className="w-4 h-4 rounded border-[#DACDB3] text-[#55694A] focus:ring-[#55694A]"
+              />
+              <span className="text-xs font-sans font-bold uppercase tracking-wider text-[#362B21]">
+                Enable Color Variants
+              </span>
+            </label>
+          </div>
+
+          {formData.hasColorVariants && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-[#544131]/80 font-sans">
+                  {formData.colorVariants.length} color option{formData.colorVariants.length === 1 ? '' : 's'} configured
+                </span>
+                <button
+                  type="button"
+                  onClick={handleAddColorVariant}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#55694A] hover:bg-[#657C58] text-[#FAF7F0] text-xs uppercase tracking-wider font-bold rounded-xl shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Color</span>
+                </button>
+              </div>
+
+              {formData.colorVariants.map((clr, cIdx) => (
+                <div
+                  key={clr.id}
+                  className="bg-[#FAF7F0] rounded-xl border border-[#DACDB3] p-4 space-y-4 shadow-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#DACDB3]/60">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono font-bold text-[#8F6E50] uppercase">
+                        Color #{cIdx + 1}
+                      </span>
+                      {clr.swatch && (
+                        <span
+                          className="w-4 h-4 rounded-full border border-[#362B21]/25"
+                          style={{ backgroundColor: clr.swatch }}
+                        />
+                      )}
+                      {clr.name && (
+                        <span className="text-xs font-serif font-semibold text-[#362B21]">
+                          {clr.name}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleMoveColorVariant(cIdx, -1)}
+                        disabled={cIdx === 0}
+                        className="p-1 rounded-lg border border-[#DACDB3] text-[#4E3C2B] hover:bg-[#EFE8D8] disabled:opacity-40"
+                        title="Move up"
+                      >
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMoveColorVariant(cIdx, 1)}
+                        disabled={cIdx === formData.colorVariants.length - 1}
+                        className="p-1 rounded-lg border border-[#DACDB3] text-[#4E3C2B] hover:bg-[#EFE8D8] disabled:opacity-40"
+                        title="Move down"
+                      >
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveColorVariant(cIdx)}
+                        className="p-1 rounded-lg border border-[#DACDB3] text-[#B24C40] hover:bg-[#B24C40]/10"
+                        title="Remove color"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider font-bold text-[#4E3C2B] block">
+                        Color Name *
+                      </label>
+                      <input
+                        type="text"
+                        value={clr.name}
+                        onChange={(e) => handleColorVariantChange(cIdx, 'name', e.target.value)}
+                        placeholder="e.g. Blue Taupe"
+                        className="w-full bg-white border border-[#DACDB3] rounded-lg px-3 py-1.5 text-xs text-[#362B21]"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider font-bold text-[#4E3C2B] block">
+                        Swatch HEX (Optional)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={/^#[0-9A-Fa-f]{6}$/.test(clr.swatch) ? clr.swatch : '#5C768D'}
+                          onChange={(e) => handleColorVariantChange(cIdx, 'swatch', e.target.value)}
+                          className="w-8 h-8 rounded border border-[#DACDB3] cursor-pointer bg-white p-0.5 shrink-0"
+                          title="Pick swatch color"
+                        />
+                        <input
+                          type="text"
+                          value={clr.swatch}
+                          onChange={(e) => handleColorVariantChange(cIdx, 'swatch', e.target.value)}
+                          placeholder="#5C768D"
+                          className="w-full bg-white border border-[#DACDB3] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#362B21]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider font-bold text-[#4E3C2B] block">
+                        Color SKU (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={clr.sku}
+                        onChange={(e) => handleColorVariantChange(cIdx, 'sku', e.target.value)}
+                        placeholder="e.g. BT"
+                        className="w-full bg-white border border-[#DACDB3] rounded-lg px-3 py-1.5 text-xs font-mono text-[#362B21]"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider font-bold text-[#4E3C2B] block">
+                        Price Override (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={clr.price}
+                        onChange={(e) => handleColorVariantChange(cIdx, 'price', e.target.value)}
+                        placeholder="Optional"
+                        className="w-full bg-white border border-[#DACDB3] rounded-lg px-3 py-1.5 text-xs text-[#362B21]"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider font-bold text-[#4E3C2B] block">
+                        Color Stock
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={clr.stock}
+                        onChange={(e) => handleColorVariantChange(cIdx, 'stock', e.target.value)}
+                        placeholder="Optional"
+                        className="w-full bg-white border border-[#DACDB3] rounded-lg px-3 py-1.5 text-xs text-[#362B21]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-4 pt-1">
+                    <label className="inline-flex items-center gap-2 text-xs text-[#362B21] cursor-pointer">
+                      <input
+                        type="radio"
+                        name="defaultColorVariant"
+                        checked={Boolean(clr.isDefault)}
+                        onChange={() => handleColorVariantChange(cIdx, 'isDefault', true)}
+                        className="text-[#55694A] focus:ring-[#55694A]"
+                      />
+                      <span className="font-medium">Default Color</span>
+                    </label>
+
+                    <label className="inline-flex items-center gap-2 text-xs text-[#362B21] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={clr.active !== false}
+                        onChange={(e) => handleColorVariantChange(cIdx, 'active', e.target.checked)}
+                        className="rounded border-[#DACDB3] text-[#55694A] focus:ring-[#55694A]"
+                      />
+                      <span className="font-medium">Available / Active</span>
+                    </label>
+                  </div>
+
+                  {/* Color-specific image assignment */}
+                  <div className="pt-2 border-t border-[#DACDB3]/60 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] uppercase tracking-wider font-bold text-[#4E3C2B]">
+                        Images for {clr.name || `Color #${cIdx + 1}`} ({(clr.images || []).length} selected)
+                      </span>
+
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#EFE8D8] hover:bg-[#E2D8C3] border border-[#DACDB3] text-[11px] font-bold text-[#362B21] cursor-pointer transition-colors">
+                        <Upload className="w-3.5 h-3.5 text-[#55694A]" />
+                        <span>{uploadingColorId === clr.id ? 'Uploading...' : 'Upload Color Images'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          disabled={uploadingColorId === clr.id}
+                          onChange={(e) => {
+                            handleUploadColorImages(cIdx, clr.id, e.target.files);
+                            e.target.value = '';
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    {formData.images.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {formData.images.map((imgUrl, imgIdx) => {
+                          const isAssigned = (clr.images || []).includes(imgUrl);
+                          return (
+                            <button
+                              key={`${clr.id}_img_${imgIdx}`}
+                              type="button"
+                              onClick={() => handleToggleColorImage(cIdx, imgUrl)}
+                              className={`relative w-16 h-16 rounded-lg overflow-hidden border-2 transition-all ${
+                                isAssigned
+                                  ? 'border-[#55694A] ring-2 ring-[#55694A]/30 scale-105'
+                                  : 'border-[#DACDB3] opacity-60 hover:opacity-100'
+                              }`}
+                              title={isAssigned ? 'Click to unassign image from this color' : 'Click to assign image to this color'}
+                            >
+                              <img src={imgUrl} alt={`Option ${imgIdx + 1}`} className="w-full h-full object-cover" />
+                              {isAssigned && (
+                                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#55694A] text-[#FAF7F0] flex items-center justify-center shadow">
+                                  <Check className="w-2.5 h-2.5" />
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[#544131]/70 italic">
+                        Upload product images above or click &ldquo;Upload Color Images&rdquo; to assign images to this color.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Section 5: Descriptions & Highlights */}

@@ -86,6 +86,11 @@ export default function CartDrawer({ isOpen, onClose, items, onRemove, onUpdateQ
                         </div>
                         
                         <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          {item.color && (
+                            <span className="text-[10px] bg-[#34402D] text-[#D4BC9F] px-2 py-0.5 rounded border border-[#6D7F62]/60 font-medium">
+                              Color: {item.color}
+                            </span>
+                          )}
                           {sizeLabel && (
                             <span className="text-[10px] bg-[#34402D] text-[#D4BC9F] px-2 py-0.5 rounded border border-[#6D7F62]/60 font-mono font-medium">
                               Size: {sizeLabel}

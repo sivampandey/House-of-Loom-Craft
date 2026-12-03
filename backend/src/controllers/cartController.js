@@ -1,6 +1,35 @@
 import { Cart } from '../models/Cart.js';
 import { Product } from '../models/Product.js';
 
+export const resolveColorVariant = (product, colorVariantId = '', colorName = '') => {
+  if (!product?.hasColorVariants || !Array.isArray(product.colorVariants) || product.colorVariants.length === 0) {
+    return {
+      matchedColor: null,
+      colorVariantId: '',
+      colorName: typeof colorName === 'string' ? colorName.trim() : ''
+    };
+  }
+
+  let matched = null;
+  if (colorVariantId) {
+    matched = product.colorVariants.find((c) => c.id === colorVariantId);
+  }
+  if (!matched && colorName) {
+    const q = colorName.trim().toLowerCase();
+    matched = product.colorVariants.find((c) => (c.name || '').trim().toLowerCase() === q);
+  }
+  if (!matched) {
+    matched = product.colorVariants.find((c) => c.isDefault && c.active !== false) ||
+              product.colorVariants.find((c) => c.active !== false);
+  }
+
+  return {
+    matchedColor: matched || null,
+    colorVariantId: matched ? matched.id : '',
+    colorName: matched ? matched.name : ''
+  };
+};
+
 // Helper to format cart with authoritative product data and server-calculated totals
 export const buildAuthoritativeCart = async (cartDoc) => {
   if (!cartDoc || !cartDoc.items.length) {
@@ -67,6 +96,21 @@ export const buildAuthoritativeCart = async (cartDoc) => {
       }
     }
 
+    // Resolve color variant if product uses color variants
+    const { matchedColor, colorVariantId, colorName } = resolveColorVariant(product, item.colorVariantId, item.color);
+    if (product.hasColorVariants && product.colorVariants?.length > 0) {
+      if (!matchedColor || matchedColor.active === false) {
+        outOfStockItemsRemoved = true;
+        continue;
+      }
+      if (!matchedVariant && typeof matchedColor.price === 'number') {
+        unitPrice = matchedColor.price;
+      }
+      if (typeof matchedColor.stock === 'number') {
+        availableStock = Math.min(availableStock, matchedColor.stock);
+      }
+    }
+
     if (availableStock <= 0) {
       outOfStockItemsRemoved = true;
       continue;
@@ -83,16 +127,18 @@ export const buildAuthoritativeCart = async (cartDoc) => {
       ? (matchedVariant.dimensions || (matchedVariant.length && matchedVariant.width ? `${matchedVariant.length} × ${matchedVariant.width} ${matchedVariant.unit || 'cm'}` : matchedVariant.size))
       : (product.dimensions || variantSize || '');
 
+    const resolvedImage = (matchedColor?.images && matchedColor.images.length > 0) ? matchedColor.images[0] : (product.thumbnail || (product.images && product.images[0]) || product.texture);
+    const resolvedSku = matchedColor?.sku ? (matchedVariant?.sku ? `${matchedVariant.sku}-${matchedColor.sku}` : matchedColor.sku) : (matchedVariant?.sku || product.sku || '');
     populatedItems.push({
       _id: item._id,
-      cartItemId: `${product._id}_${variantId || 'base'}`,
+      cartItemId: `${product._id}_${variantId || 'base'}_${colorVariantId || colorName || 'default'}`,
       productId: product._id,
       id: product.slug, // For frontend compatibility
       slug: product.slug,
       name: product.name,
       price: unitPrice,
       compareAtPrice: comparePrice,
-      image: product.thumbnail || (product.images && product.images[0]) || product.texture,
+      image: resolvedImage,
       texture: product.texture,
       dimensions: itemDimensions,
       material: product.material,
@@ -103,7 +149,9 @@ export const buildAuthoritativeCart = async (cartDoc) => {
       variantId,
       size: variantSize,
       selectedVariant: variantSize,
-      sku: matchedVariant?.sku || product.sku || '',
+      colorVariantId,
+      color: colorName,
+      sku: resolvedSku,
       length: matchedVariant?.length ?? null,
       width: matchedVariant?.width ?? null,
       unit: matchedVariant?.unit || 'cm',
@@ -142,7 +190,7 @@ export const getCart = async (req, res, next) => {
 
 export const addToCart = async (req, res, next) => {
   try {
-    const { productId, quantity = 1, selectedVariant = '', variantId = '', size = '' } = req.body;
+    const { productId, quantity = 1, selectedVariant = '', variantId = '', size = '', colorVariantId = '', color = '' } = req.body;
 
     const product = await Product.findOne({
       $or: [{ _id: productId && productId.match(/^[0-9a-fA-F]{24}$/) ? productId : null }, { slug: productId }],
@@ -186,6 +234,19 @@ export const addToCart = async (req, res, next) => {
       }
     }
 
+    const colorRes = resolveColorVariant(product, colorVariantId, color);
+    if (product.hasColorVariants && product.colorVariants?.length > 0) {
+      if (!colorRes.matchedColor || colorRes.matchedColor.active === false) {
+        return res.status(400).json({
+          success: false,
+          message: 'The requested color option is unavailable or inactive.'
+        });
+      }
+      if (typeof colorRes.matchedColor.stock === 'number') {
+        availableStock = Math.min(availableStock, colorRes.matchedColor.stock);
+      }
+    }
+
     if (availableStock < quantity) {
       return res.status(400).json({
         success: false,
@@ -203,7 +264,8 @@ export const addToCart = async (req, res, next) => {
       const isSameProduct = item.product.toString() === product._id.toString();
       const isSameVariant = (item.variantId || '') === (targetVariantId || '') &&
                             (item.size || item.selectedVariant || '') === (targetSize || '');
-      return isSameProduct && isSameVariant;
+      const isSameColor = (item.colorVariantId || '') === (colorRes.colorVariantId || '') && (item.color || '').trim().toLowerCase() === (colorRes.colorName || '').trim().toLowerCase();
+      return isSameProduct && isSameVariant && isSameColor;
     });
 
     if (existingIndex > -1) {
@@ -221,7 +283,9 @@ export const addToCart = async (req, res, next) => {
         quantity: Number(quantity),
         variantId: targetVariantId,
         size: targetSize,
-        selectedVariant: targetSize
+        selectedVariant: targetSize,
+        colorVariantId: colorRes.colorVariantId,
+        color: colorRes.colorName
       });
     }
 
@@ -404,10 +468,20 @@ export const syncCart = async (req, res, next) => {
         }
       }
 
+      const gColorRes = resolveColorVariant(product, gItem.colorVariantId, gItem.color);
+      if (product.hasColorVariants && product.colorVariants?.length > 0) {
+        if (!gColorRes.matchedColor || gColorRes.matchedColor.active === false) continue;
+        if (typeof gColorRes.matchedColor.stock === 'number') {
+          availableStock = Math.min(availableStock, gColorRes.matchedColor.stock);
+        }
+      }
+
       const existingIndex = cart.items.findIndex(
         i => i.product.toString() === product._id.toString() &&
              (i.variantId || '') === (gVariantId || '') &&
-             (i.size || i.selectedVariant || '') === (gSize || '')
+             (i.size || i.selectedVariant || '') === (gSize || '') &&
+             (i.colorVariantId || '') === (gColorRes.colorVariantId || '') &&
+             (i.color || '').trim().toLowerCase() === (gColorRes.colorName || '').trim().toLowerCase()
       );
 
       const qtyToAdd = Number(gItem.quantity) || 1;
@@ -423,7 +497,9 @@ export const syncCart = async (req, res, next) => {
           quantity: Math.min(qtyToAdd, availableStock),
           variantId: gVariantId,
           size: gSize,
-          selectedVariant: gSize
+          selectedVariant: gSize,
+          colorVariantId: gColorRes.colorVariantId,
+          color: gColorRes.colorName
         });
       }
     }

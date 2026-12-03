@@ -184,8 +184,9 @@ export const productsAPI = {
 // ==================== CART (PERSISTENT & VALIDATED) ====================
 export const cartAPI = {
   getCart: () => request('/cart'),
-  addItem: (productId, quantity = 1, selectedVariant = '', variantId = '', size = '') =>
-    request('/cart/items', { method: 'POST', body: JSON.stringify({ productId, quantity, selectedVariant, variantId, size }) }),
+  addItem: (productId, quantity = 1, selectedVariant = '', variantId = '', size = '', colorVariantId = '', color = '') =>
+    request('/cart/items', { method: 'POST', body: JSON.stringify({ productId, quantity, selectedVariant, variantId, size, colorVariantId, color }) }),
+
   updateItem: (productId, quantity, variantId = '', size = '', itemId = '') =>
     request(`/cart/items/${productId}`, { method: 'PUT', body: JSON.stringify({ quantity, variantId, size, itemId }) }),
   removeItem: (productId, variantId = '', itemId = '') => {

@@ -74,19 +74,21 @@ export function CartProvider({ children }) {
 
   const getItemIdentifier = (item) => {
     if (!item) return '';
-    return item.cartItemId || `${item.productId || item.slug || item.id || item._id}_${item.variantId || 'base'}`;
+    return item.cartItemId || `${item.productId || item.slug || item.id || item._id}_${item.variantId || 'base'}_${item.colorVariantId || item.color || 'default'}`;
   };
 
-  const addToCart = async (product, quantity = 1, selectedVariant = '', variantId = '', variantPrice = null, variantSize = '') => {
+  const addToCart = async (product, quantity = 1, selectedVariant = '', variantId = '', variantPrice = null, variantSize = '', colorVariantId = '', colorName = '', colorImage = '') => {
     const targetVariantId = variantId || product.variantId || '';
     const targetSize = variantSize || selectedVariant || product.selectedVariant || product.size || '';
     const pId = product.slug || product.id || product._id;
     const prodIdForApi = product._id || product.slug || product.id;
-    const itemKey = `${prodIdForApi}_${targetVariantId || 'base'}`;
+    const targetColorId = colorVariantId || product.colorVariantId || '';
+    const targetColor = colorName || (product.hasColorVariants ? (product.defaultColorVariant?.name || '') : '');
+    const itemKey = `${prodIdForApi}_${targetVariantId || 'base'}_${targetColorId || targetColor || 'default'}`;
 
     if (isAuthenticated) {
       try {
-        const res = await cartAPI.addItem(prodIdForApi, quantity, targetSize, targetVariantId, targetSize);
+        const res = await cartAPI.addItem(prodIdForApi, quantity, targetSize, targetVariantId, targetSize, targetColorId, targetColor);
         if (res.success && res.cart) {
           setCartItems(res.cart.items || []);
         }
@@ -100,7 +102,8 @@ export function CartProvider({ children }) {
           const isSameProd = (i.slug || i.id || i._id || i.productId) === pId;
           const isSameVar = (i.variantId || '') === (targetVariantId || '') &&
                             (i.size || i.selectedVariant || '') === (targetSize || '');
-          return isSameProd && isSameVar;
+          const isSameColor = (i.colorVariantId || '') === (targetColorId || '') && (i.color || '').trim().toLowerCase() === (targetColor || '').trim().toLowerCase();
+          return isSameProd && isSameVar && isSameColor;
         });
 
         if (existingIndex > -1) {
@@ -115,9 +118,10 @@ export function CartProvider({ children }) {
           ? product.variants.find(v => v.id === targetVariantId || (v.size || '').trim().toLowerCase() === targetSize.trim().toLowerCase())
           : null;
 
-        const effectivePrice = (variantPrice !== null && variantPrice !== undefined)
-          ? Number(variantPrice)
-          : (matchedVar?.price ?? (Number(product.price) || 0));
+        const matchedColor = (product.colorVariants && Array.isArray(product.colorVariants)) ? product.colorVariants.find(c => c.id === targetColorId || (c.name || '').trim().toLowerCase() === targetColor.trim().toLowerCase()) : null;
+        const effectivePrice = (variantPrice !== null && variantPrice !== undefined) ? Number(variantPrice) : (matchedVar?.price ?? (matchedColor?.price ?? (Number(product.price) || 0)));
+
+
 
         const itemDims = matchedVar?.dimensions || (matchedVar?.length && matchedVar?.width ? `${matchedVar.length} × ${matchedVar.width} ${matchedVar.unit || 'cm'}` : (targetSize || product.dimensions || ''));
 
@@ -132,10 +136,13 @@ export function CartProvider({ children }) {
             variantId: targetVariantId,
             size: targetSize,
             selectedVariant: targetSize,
+            colorVariantId: matchedColor?.id || targetColorId,
+            color: matchedColor?.name || targetColor,
+            image: colorImage || (matchedColor?.images && matchedColor.images[0]) || product.thumbnail || product.image || (product.images && product.images[0]) || '',
             cartItemId: itemKey,
             price: effectivePrice,
             dimensions: itemDims,
-            sku: matchedVar?.sku || product.sku || '',
+            sku: matchedColor?.sku ? (matchedVar?.sku ? `${matchedVar.sku}-${matchedColor.sku}` : matchedColor.sku) : (matchedVar?.sku || product.sku || ''),
             length: matchedVar?.length ?? null,
             width: matchedVar?.width ?? null,
             unit: matchedVar?.unit || 'cm',

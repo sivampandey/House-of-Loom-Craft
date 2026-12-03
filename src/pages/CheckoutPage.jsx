@@ -135,7 +135,9 @@ export default function CheckoutPage({ onShowToast }) {
         quantity: item.quantity || 1,
         variantId: item.variantId || '',
         size: item.size || item.selectedVariant || '',
-        selectedVariant: item.selectedVariant || item.size || ''
+        selectedVariant: item.selectedVariant || item.size || '',
+        colorVariantId: item.colorVariantId || '',
+        color: item.color || ''
       }));
 
       // ================= PAYMENT FLOW =================
@@ -572,6 +574,11 @@ export default function CheckoutPage({ onShowToast }) {
                       <p className="font-serif text-sm text-[#362B21] font-medium truncate">
                         {item.name}
                       </p>
+                      {item.color && (
+                        <span className="text-[10px] bg-[#3C4A34] text-[#D4BC9F] px-1.5 py-0.5 rounded border border-[#6D7F62]/50 font-medium inline-block mt-0.5 mr-1">
+                          Color: {item.color}
+                        </span>
+                      )}
                       {(item.size || item.selectedVariant) && (
                         <p className="text-[11px] font-sans font-semibold text-[#55694A]">
                           Size: {item.size || item.selectedVariant}
