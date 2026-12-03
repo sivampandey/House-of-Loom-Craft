@@ -350,8 +350,8 @@ export default function AdminProductsPage() {
             </button>
           </div>
         ) : (
-          <div className="w-full overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-xs font-sans">
+          <div className="w-full overflow-x-auto admin-table-scroll">
+            <table className="w-full min-w-[800px] text-left text-xs font-sans">
               <thead>
                 <tr className="bg-[#E8DFD0] border-b border-[#DACDB3] text-[10px] uppercase tracking-wider text-[#8F6E50] font-bold">
                   <th className="py-3 px-3 xl:px-4">Item</th>
@@ -361,7 +361,7 @@ export default function AdminProductsPage() {
                   <th className="py-3 px-3 xl:px-4 whitespace-nowrap">Stock</th>
                   <th className="py-3 px-3 xl:px-4 whitespace-nowrap">Visibility</th>
                   <th className="py-3 px-3 xl:px-4 whitespace-nowrap">Featured</th>
-                  <th className="py-3 px-3 xl:px-4 text-right whitespace-nowrap">Actions</th>
+                  <th className="py-3 px-3 xl:px-4 text-right whitespace-nowrap sticky right-0 z-10 bg-[#E8DFD0] shadow-[-6px_0_10px_-6px_rgba(54,43,33,0.18)]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DACDB3]/60">
@@ -370,7 +370,7 @@ export default function AdminProductsPage() {
                   const isOut = p.stock <= 0;
 
                   return (
-                    <tr key={p._id} className="hover:bg-[#FAF7F0]/60 transition-colors">
+                    <tr key={p._id} className="group hover:bg-[#FAF7F0]/60 transition-colors">
                       {/* Thumbnail & Title */}
                       <td className="py-3 px-3 xl:px-4">
                         <div className="flex items-center gap-3">
@@ -379,7 +379,7 @@ export default function AdminProductsPage() {
                             alt={p.name}
                             className="w-11 h-11 xl:w-12 xl:h-12 rounded-lg object-cover bg-[#EAE2D2] shrink-0 border border-[#DACDB3]"
                           />
-                          <div className="min-w-[140px] max-w-[180px] xl:max-w-[220px]">
+                          <div className="min-w-[120px] max-w-[160px] xl:max-w-[210px]">
                             <span className="font-serif text-sm font-medium text-[#362B21] block truncate" title={p.name}>
                               {p.name}
                             </span>
@@ -478,7 +478,7 @@ export default function AdminProductsPage() {
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3 px-3 xl:px-4 text-right whitespace-nowrap">
+                      <td className="py-3 px-3 xl:px-4 text-right whitespace-nowrap sticky right-0 z-10 bg-[#EFE8D8] group-hover:bg-[#F5F0E6] transition-colors shadow-[-6px_0_10px_-6px_rgba(54,43,33,0.18)]">
                         <div className="inline-flex items-center justify-end gap-1 shrink-0">
                           <Link
                             to={`/products/${p.slug}`}
