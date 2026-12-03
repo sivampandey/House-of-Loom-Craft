@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
 import {
   Package,
@@ -7,6 +7,7 @@ import {
   Search,
   Filter,
   Edit2,
+  Copy,
   Trash2,
   AlertTriangle,
   CheckCircle2,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 
 export default function AdminProductsPage() {
+  const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -38,6 +40,7 @@ export default function AdminProductsPage() {
   const [deleteModalProduct, setDeleteModalProduct] = useState(null);
   const [archivedInfoProduct, setArchivedInfoProduct] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState(null);
   const [toast, setToast] = useState(null);
 
   const fetchProducts = async () => {
@@ -74,6 +77,33 @@ export default function AdminProductsPage() {
     e.preventDefault();
     setPage(1);
     fetchProducts();
+  };
+
+  const handleDuplicateProduct = async (product) => {
+    if (!product?._id || duplicatingId) return;
+    setDuplicatingId(product._id);
+    setError('');
+    try {
+      const res = await adminAPI.duplicateProduct(product._id);
+      if (res?.success && res.product?._id) {
+        navigate(`/admin/products/${res.product._id}/edit`, {
+          state: { duplicatedFrom: product.name }
+        });
+      } else {
+        throw new Error(res?.message || 'Failed to duplicate listing.');
+      }
+    } catch (err) {
+      const errMsg = err.message || 'Unable to duplicate listing.';
+      setError(errMsg);
+      setToast({
+        type: 'error',
+        title: 'Duplication Failed',
+        message: errMsg
+      });
+      setTimeout(() => setToast(null), 6000);
+    } finally {
+      setDuplicatingId(null);
+    }
   };
 
   const handleDeleteConfirm = async () => {
@@ -152,7 +182,7 @@ export default function AdminProductsPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fadeIn">
+    <div className="space-y-6 animate-fadeIn min-w-0">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#DACDB3]">
         <div>
@@ -218,7 +248,7 @@ export default function AdminProductsPage() {
 
       {/* Filter and Search Bar */}
       <div className="bg-[#EFE8D8] rounded-2xl border border-[#DACDB3] p-4 space-y-4 shadow-sm">
-        <div className="flex flex-col md:flex-row items-center gap-3">
+        <div className="flex flex-col xl:flex-row xl:items-center gap-3">
           {/* Search Input */}
           <form onSubmit={handleSearchSubmit} className="relative flex-1 w-full">
             <Search className="w-4 h-4 text-[#8F6E50] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -226,7 +256,7 @@ export default function AdminProductsPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, category, material, slug..."
+              placeholder="Search by name, category, color, material, slug..."
               className="w-full bg-[#FAF7F0] border border-[#DACDB3] rounded-xl pl-10 pr-20 py-2 text-xs text-[#362B21] placeholder-[#544131]/40 focus:outline-none focus:border-[#55694A]"
             />
             <button
@@ -238,7 +268,7 @@ export default function AdminProductsPage() {
           </form>
 
           {/* Quick Filters */}
-          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
             {/* Hide Archived Toggle Control */}
             <button
               type="button"
@@ -297,7 +327,7 @@ export default function AdminProductsPage() {
       </div>
 
       {/* Products Table */}
-      <div className="bg-[#EFE8D8] rounded-2xl border border-[#DACDB3] overflow-hidden shadow-sm">
+      <div className="bg-[#EFE8D8] rounded-2xl border border-[#DACDB3] overflow-hidden shadow-sm min-w-0">
         {loading ? (
           <div className="py-16 text-center space-y-3">
             <div className="w-10 h-10 border-2 border-[#55694A] border-t-transparent rounded-full animate-spin mx-auto" />
@@ -320,17 +350,18 @@ export default function AdminProductsPage() {
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-sans">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-xs font-sans">
               <thead>
                 <tr className="bg-[#E8DFD0] border-b border-[#DACDB3] text-[10px] uppercase tracking-wider text-[#8F6E50] font-bold">
-                  <th className="py-3 px-4">Item</th>
-                  <th className="py-3 px-4">Category & Collection</th>
-                  <th className="py-3 px-4">Price</th>
-                  <th className="py-3 px-4">Stock</th>
-                  <th className="py-3 px-4">Visibility</th>
-                  <th className="py-3 px-4">Featured</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-3 xl:px-4">Item</th>
+                  <th className="py-3 px-3 xl:px-4">Category & Collection</th>
+                  <th className="py-3 px-3 xl:px-4">Color</th>
+                  <th className="py-3 px-3 xl:px-4 whitespace-nowrap">Price</th>
+                  <th className="py-3 px-3 xl:px-4 whitespace-nowrap">Stock</th>
+                  <th className="py-3 px-3 xl:px-4 whitespace-nowrap">Visibility</th>
+                  <th className="py-3 px-3 xl:px-4 whitespace-nowrap">Featured</th>
+                  <th className="py-3 px-3 xl:px-4 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DACDB3]/60">
@@ -341,14 +372,14 @@ export default function AdminProductsPage() {
                   return (
                     <tr key={p._id} className="hover:bg-[#FAF7F0]/60 transition-colors">
                       {/* Thumbnail & Title */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-3 xl:px-4">
                         <div className="flex items-center gap-3">
                           <img
                             src={p.thumbnail || (p.images && p.images[0]) || '/images/room-after.jpg'}
                             alt={p.name}
-                            className="w-12 h-12 rounded-lg object-cover bg-[#EAE2D2] shrink-0 border border-[#DACDB3]"
+                            className="w-11 h-11 xl:w-12 xl:h-12 rounded-lg object-cover bg-[#EAE2D2] shrink-0 border border-[#DACDB3]"
                           />
-                          <div className="max-w-[200px] sm:max-w-xs">
+                          <div className="min-w-[140px] max-w-[180px] xl:max-w-[220px]">
                             <span className="font-serif text-sm font-medium text-[#362B21] block truncate" title={p.name}>
                               {p.name}
                             </span>
@@ -360,7 +391,7 @@ export default function AdminProductsPage() {
                       </td>
 
                       {/* Category & Collection */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-3 xl:px-4">
                         <span className="font-medium text-[#362B21] block">
                           {p.category}
                         </span>
@@ -369,8 +400,26 @@ export default function AdminProductsPage() {
                         </span>
                       </td>
 
+                      {/* Color */}
+                      <td className="py-3 px-3 xl:px-4">
+                        {p.color && p.color.trim() ? (
+                          <div className="flex flex-wrap gap-1 max-w-[150px]">
+                            {p.color.split(',').map((c) => c.trim()).filter(Boolean).map((c, idx) => (
+                              <span
+                                key={idx}
+                                className="inline-block px-2 py-0.5 rounded-full bg-[#FAF7F0] border border-[#DACDB3] text-[10px] font-medium text-[#362B21] whitespace-nowrap"
+                              >
+                                {c}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[10px] text-[#544131]/40">—</span>
+                        )}
+                      </td>
+
                       {/* Price */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-3 xl:px-4 whitespace-nowrap">
                         <span className="font-bold text-[#362B21] block">
                           {formatINR(p.price)}
                         </span>
@@ -382,7 +431,7 @@ export default function AdminProductsPage() {
                       </td>
 
                       {/* Stock */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-3 xl:px-4 whitespace-nowrap">
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
                           isOut
                             ? 'bg-rose-100 text-rose-800 border-rose-300'
@@ -395,7 +444,7 @@ export default function AdminProductsPage() {
                       </td>
 
                       {/* Active / Draft / Archived */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-3 xl:px-4 whitespace-nowrap">
                         {p.isArchived ? (
                           <span
                             className="inline-flex items-center gap-1 text-[10px] uppercase font-bold text-amber-800 bg-amber-100/90 border border-amber-300 px-2 py-0.5 rounded-full"
@@ -418,7 +467,7 @@ export default function AdminProductsPage() {
                       </td>
 
                       {/* Featured */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-3 xl:px-4 whitespace-nowrap">
                         {p.isFeatured ? (
                           <span className="px-2 py-0.5 rounded bg-[#BA9977]/20 text-[#8F6E50] border border-[#BA9977]/40 text-[9.5px] uppercase tracking-wider font-bold">
                             Featured
@@ -429,8 +478,8 @@ export default function AdminProductsPage() {
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-1">
+                      <td className="py-3 px-3 xl:px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1 shrink-0">
                           <Link
                             to={`/products/${p.slug}`}
                             target="_blank"
@@ -448,6 +497,21 @@ export default function AdminProductsPage() {
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </Link>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDuplicateProduct(p)}
+                            disabled={Boolean(duplicatingId)}
+                            className="p-1.5 rounded-lg border border-[#DACDB3] text-[#4E3C2B] hover:bg-[#55694A] hover:text-[#FAF7F0] transition-colors disabled:opacity-50"
+                            title="Duplicate / Copy listing"
+                            aria-label={`Duplicate ${p.name}`}
+                          >
+                            {duplicatingId === p._id ? (
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
 
                           {p.isArchived ? (
                             <>

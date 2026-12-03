@@ -139,6 +139,7 @@ export function normalizeProduct(raw) {
     isFeatured: Boolean(raw.isFeatured),
     isActive: raw.isActive !== false,
     dimensions: raw.dimensions || '',
+    color: raw.color || '',
     material: raw.material || '',
     knotDensity: raw.knotDensity || '',
     origin: raw.origin || 'Bhadohi, U.P. (India)',

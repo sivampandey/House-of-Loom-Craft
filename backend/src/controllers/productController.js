@@ -6,6 +6,7 @@ export const getProducts = async (req, res, next) => {
     const {
       category,
       collection,
+      color,
       isFeatured,
       search,
       minPrice,
@@ -25,6 +26,10 @@ export const getProducts = async (req, res, next) => {
       query.collection = collection;
     }
 
+    if (color && color !== 'all') {
+      query.color = { $regex: new RegExp(color, 'i') };
+    }
+
     if (isFeatured !== undefined) {
       query.isFeatured = isFeatured === 'true';
     }
@@ -40,6 +45,7 @@ export const getProducts = async (req, res, next) => {
         { name: { $regex: search, $options: 'i' } },
         { description: { $regex: search, $options: 'i' } },
         { material: { $regex: search, $options: 'i' } },
+        { color: { $regex: search, $options: 'i' } },
         { category: { $regex: search, $options: 'i' } },
         { collectionName: { $regex: search, $options: 'i' } }
       ];
@@ -98,7 +104,7 @@ export const getProductBySlug = async (req, res, next) => {
       isActive: true
     })
       .limit(4)
-      .select('name slug price compareAtPrice dimensions material images thumbnail collection collectionName badge');
+      .select('name slug price compareAtPrice dimensions material color images thumbnail collection collectionName badge');
 
     res.status(200).json({
       success: true,
@@ -146,6 +152,7 @@ export const searchProducts = async (req, res, next) => {
         { category: regex },
         { collectionName: regex },
         { material: regex },
+        { color: regex },
         { description: regex }
       ]
     })

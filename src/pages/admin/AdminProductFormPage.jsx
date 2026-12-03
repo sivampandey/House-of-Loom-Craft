@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
 import {
   ArrowLeft,
@@ -64,6 +64,8 @@ export const PRESET_DIMENSION_MAP = {
 export default function AdminProductFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const duplicatedFrom = location.state?.duplicatedFrom || '';
   const isEditing = Boolean(id);
 
   const [formData, setFormData] = useState({
@@ -79,6 +81,7 @@ export default function AdminProductFormPage() {
     hasVariants: false,
     variants: [],
     dimensions: '',
+    color: '',
     material: '',
     knotDensity: '',
     origin: 'Bhadohi, U.P. (India)',
@@ -146,6 +149,7 @@ export default function AdminProductFormPage() {
               hasVariants: hasVars,
               variants: parsedVariants,
               dimensions: p.dimensions || '',
+              color: p.color || '',
               material: p.material || '',
               knotDensity: p.knotDensity || '',
               origin: p.origin || 'Bhadohi, U.P. (India)',
@@ -529,6 +533,7 @@ export default function AdminProductFormPage() {
       const payload = {
         ...formData,
         sku: (formData.sku || '').trim(),
+        color: (formData.color || '').trim(),
         dispatchTime: (formData.dispatchTime || '').trim(),
         thumbnail: resolvedThumbnail,
         images: Array.isArray(formData.images) && formData.images.length > 0 ? formData.images : [resolvedThumbnail],
@@ -595,6 +600,18 @@ export default function AdminProductFormPage() {
           <span>{saving ? 'Saving...' : isEditing ? 'Update Piece' : 'Publish Piece'}</span>
         </button>
       </div>
+
+      {duplicatedFrom && !successMsg && (
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-sans flex items-start gap-2.5 shadow-sm">
+          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold uppercase tracking-wide">Listing Duplicated as Draft</p>
+            <p className="mt-0.5 leading-relaxed">
+              Created from <strong>&ldquo;{duplicatedFrom}&rdquo;</strong>. Update the title, color, pricing, images, or visibility below before publishing to the storefront.
+            </p>
+          </div>
+        </div>
+      )}
 
       {successMsg && (
         <div className="p-4 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-sans">
@@ -1171,6 +1188,20 @@ export default function AdminProductFormPage() {
                 value={formData.dimensions}
                 onChange={handleChange}
                 placeholder="9' x 12' (275 x 365 cm)"
+                className="w-full bg-[#FAF7F0] border border-[#DACDB3] rounded-xl px-4 py-2 text-xs text-[#362B21]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs uppercase tracking-wider font-sans font-bold text-[#4E3C2B] block">
+                Color / Palette
+              </label>
+              <input
+                type="text"
+                name="color"
+                value={formData.color}
+                onChange={handleChange}
+                placeholder="Ivory, Sage Green, Warm Terracotta"
                 className="w-full bg-[#FAF7F0] border border-[#DACDB3] rounded-xl px-4 py-2 text-xs text-[#362B21]"
               />
             </div>

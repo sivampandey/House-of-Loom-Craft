@@ -259,6 +259,11 @@ export const adminAPI = {
     clearApiCache();
     return res;
   },
+  duplicateProduct: async (id) => {
+    const res = await request(`/admin/products/${id}/duplicate`, { method: 'POST', cache: 'no-store' });
+    clearApiCache();
+    return res;
+  },
   deleteProduct: async (id) => {
     const res = await request(`/admin/products/${id}`, { method: 'DELETE', cache: 'no-store' });
     clearApiCache();

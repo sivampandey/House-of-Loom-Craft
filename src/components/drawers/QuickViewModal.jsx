@@ -207,6 +207,12 @@ export default function QuickViewModal({
                 <span className="text-[#D4BC9F] block text-[10px] uppercase tracking-wider font-bold">Lead / Delivery Time</span>
                 <span className="text-[#FAF7F0] font-medium mt-0.5 block">{currentLeadTime}</span>
               </div>
+              {product.color && (
+                <div>
+                  <span className="text-[#D4BC9F] block text-[10px] uppercase tracking-wider font-bold">Color / Palette</span>
+                  <span className="text-[#FAF7F0] font-medium mt-0.5 block">{product.color}</span>
+                </div>
+              )}
               <div>
                 <span className="text-[#D4BC9F] block text-[10px] uppercase tracking-wider font-bold">Weaving Time</span>
                 <span className="text-[#FAF7F0] font-medium mt-0.5 block">{currentWeaveTime}</span>

@@ -596,6 +596,12 @@ export default function ProductDetailPage({ onShowToast }) {
                   <span className="font-mono text-[#544131] text-right font-semibold">{currentSku}</span>
                 </div>
               )}
+              {product.color && (
+                <div className="py-2.5 flex justify-between items-center">
+                  <span className="text-[#4E3C2B] font-medium">Color / Palette</span>
+                  <span className="text-[#362B21] font-medium text-right max-w-[65%]">{product.color}</span>
+                </div>
+              )}
               {product.material && (
                 <div className="py-2.5 flex justify-between items-center">
                   <span className="text-[#4E3C2B] font-medium">Material / Fiber</span>

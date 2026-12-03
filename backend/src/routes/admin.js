@@ -6,6 +6,7 @@ import {
   getProductAdminById,
   createProductAdmin,
   updateProductAdmin,
+  duplicateProductAdmin,
   deleteProductAdmin,
   getAllUsersAdmin,
   getUserAdminById,
@@ -49,6 +50,7 @@ router.get('/products', getAllProductsAdmin);
 router.get('/products/:id', getProductAdminById);
 router.post('/products', createProductAdmin);
 router.put('/products/:id', updateProductAdmin);
+router.post('/products/:id/duplicate', duplicateProductAdmin);
 router.delete('/products/:id', deleteProductAdmin);
 
 // ==================== IMAGE UPLOADS (CLOUDINARY) ====================

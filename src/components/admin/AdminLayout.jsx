@@ -136,7 +136,7 @@ export default function AdminLayout() {
       </header>
 
       {/* ================= MAIN CONTENT & SIDEBAR ================= */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex min-w-0 overflow-hidden">
         {/* DESKTOP FIXED SIDEBAR */}
         <aside className="hidden lg:flex flex-col w-64 bg-[#EFE8D8] border-r border-[#DACDB3] shrink-0 justify-between">
           <div className="p-4 space-y-1">
@@ -247,8 +247,8 @@ export default function AdminLayout() {
         )}
 
         {/* ================= CHILD PAGE VIEWPORT ================= */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-[#FAF7F0]">
-          <div className="max-w-7xl mx-auto">
+        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-[#FAF7F0]">
+          <div className="max-w-7xl mx-auto min-w-0">
             <Outlet />
           </div>
         </main>

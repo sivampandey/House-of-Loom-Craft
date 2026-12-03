@@ -140,7 +140,8 @@ export const getAllProductsAdmin = async (req, res, next) => {
         { name: { $regex: q, $options: 'i' } },
         { slug: { $regex: q, $options: 'i' } },
         { category: { $regex: q, $options: 'i' } },
-        { material: { $regex: q, $options: 'i' } }
+        { material: { $regex: q, $options: 'i' } },
+        { color: { $regex: q, $options: 'i' } }
       ];
     }
 
@@ -307,6 +308,10 @@ export const createProductAdmin = async (req, res, next) => {
       if (activeVars.length > 0) {
         data.price = Math.min(...activeVars.map(v => v.price));
       }
+    }
+
+    if (typeof data.color === 'string') {
+      data.color = data.color.trim();
     }
 
     if (!data.name || data.price === undefined || data.price === null || !data.category) {
@@ -515,6 +520,10 @@ export const updateProductAdmin = async (req, res, next) => {
       data.thumbnail = data.images[0];
     }
 
+    if (typeof data.color === 'string') {
+      data.color = data.color.trim();
+    }
+
     Object.assign(product, data);
     await product.save();
 
@@ -522,6 +531,130 @@ export const updateProductAdmin = async (req, res, next) => {
       success: true,
       message: 'Product updated successfully',
       product
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const duplicateProductAdmin = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid product ID.' });
+    }
+
+    const source = await Product.findById(id).lean();
+    if (!source) {
+      return res.status(404).json({ success: false, message: 'Source product not found.' });
+    }
+
+    if (!source.name || source.price === undefined || source.price === null || !source.category || !source.description) {
+      return res.status(400).json({
+        success: false,
+        message: 'Source listing is missing required fields (name, price, category, or description) and cannot be duplicated.'
+      });
+    }
+
+    const uniqueSuffix = Date.now().toString(36).slice(-4);
+    const baseSlug = (source.slug || source.name)
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+
+    let candidateSlug = `${baseSlug}-copy`;
+    let counter = 2;
+    while (await Product.exists({ slug: candidateSlug })) {
+      candidateSlug = `${baseSlug}-copy-${counter}`;
+      counter++;
+      if (counter > 50) {
+        candidateSlug = `${baseSlug}-copy-${Date.now().toString(36)}`;
+        break;
+      }
+    }
+
+    const duplicatedSku = typeof source.sku === 'string' && source.sku.trim()
+      ? `${source.sku.trim()}-COPY-${uniqueSuffix.toUpperCase()}`
+      : '';
+
+    const duplicatedVariants = Array.isArray(source.variants) && source.variants.length > 0
+      ? source.variants.map((v, idx) => ({
+          id: `var_${Date.now()}_${idx}_${Math.floor(Math.random() * 10000)}`,
+          size: v.size,
+          price: v.price,
+          compareAtPrice: v.compareAtPrice ?? null,
+          stock: v.stock ?? 10,
+          sku: typeof v.sku === 'string' && v.sku.trim()
+            ? `${v.sku.trim()}-COPY-${uniqueSuffix.toUpperCase()}`
+            : '',
+          length: v.length ?? null,
+          width: v.width ?? null,
+          unit: v.unit || 'cm',
+          dimensions: v.dimensions || '',
+          dispatchTime: v.dispatchTime || '',
+          leadTime: v.leadTime || '',
+          weaveTime: v.weaveTime || '',
+          active: v.active !== false,
+          isDefault: Boolean(v.isDefault)
+        }))
+      : [];
+
+    const duplicatedImageAssets = Array.isArray(source.imageAssets)
+      ? source.imageAssets.map((asset) => ({
+          url: asset.url,
+          publicId: asset.publicId || '',
+          width: asset.width,
+          height: asset.height,
+          format: asset.format
+        }))
+      : [];
+
+    const duplicatePayload = {
+      name: `${source.name.trim()} (Copy)`,
+      slug: candidateSlug,
+      sku: duplicatedSku,
+      description: source.description,
+      shortDescription: source.shortDescription || '',
+      price: source.price,
+      compareAtPrice: source.compareAtPrice ?? null,
+      hasVariants: Boolean(source.hasVariants && duplicatedVariants.length > 0),
+      variants: duplicatedVariants,
+      category: source.category,
+      collection: source.collection || source.category.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      collectionName: source.collectionName || '',
+      color: typeof source.color === 'string' ? source.color.trim() : '',
+      material: source.material || '',
+      dimensions: source.dimensions || '',
+      knotDensity: source.knotDensity || '',
+      origin: source.origin || 'Bhadohi, U.P. (India)',
+      manufacturer: source.manufacturer || 'House of Loom & Craft (Manufacturer & Exporter)',
+      weaveTime: source.weaveTime || '',
+      dispatchTime: source.dispatchTime || '',
+      images: Array.isArray(source.images) ? [...source.images] : [],
+      thumbnail: source.thumbnail || '',
+      texture: source.texture || '',
+      imageAssets: duplicatedImageAssets,
+      badge: source.badge || '',
+      stock: source.stock ?? 10,
+      isFeatured: false,
+      isActive: false,
+      isArchived: false,
+      archiveReason: '',
+      details: Array.isArray(source.details) ? [...source.details] : [],
+      leadTime: source.leadTime || '',
+      seoTitle: source.seoTitle || '',
+      seoDescription: source.seoDescription || '',
+      seoKeywords: Array.isArray(source.seoKeywords) ? [...source.seoKeywords] : []
+    };
+
+    const duplicatedProduct = await Product.create(duplicatePayload);
+
+    res.status(201).json({
+      success: true,
+      message: 'Listing duplicated as draft successfully.',
+      product: duplicatedProduct
     });
   } catch (error) {
     next(error);

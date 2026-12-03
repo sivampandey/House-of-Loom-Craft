@@ -117,6 +117,7 @@ const productSchema = new mongoose.Schema({
   category: { type: String, required: true, index: true },
   collection: { type: String, required: true, index: true }, // e.g. 'hand-knotted', 'hand-tufted'
   collectionName: { type: String, default: '' },
+  color: { type: String, default: '', trim: true },
   material: { type: String, default: '' },
   dimensions: { type: String, default: '' },
   knotDensity: { type: String, default: '' },
